@@ -10,6 +10,7 @@ import sys
 import yaml
 
 import skhd
+import slack
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYMAP_CLI = os.environ.get("KEYMAP_CLI") or shutil.which("keymap") or "keymap"
@@ -405,32 +406,51 @@ def hold_positions(base_keys):
     )
 
 
-def add_skhd_layers(layers, base, attrs):
-    if not os.path.exists(SKHDRC):
-        print(f"no skhd config at {SKHDRC}, skipping skhd layers", file=sys.stderr)
-        return {}
-    with open(SKHDRC) as f:
-        text = f.read()
-    tabs, others = skhd.layers(text)
-    commands = {(mods, key): command for mods, key, command in skhd.parse(text)}
-    base_keys = layers[base]
+def add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip):
     on_base = {legend(k) for k in base_keys}
-    attrs[base] = f' data-hold="{hold_positions(base_keys)}"'
     notes = {}
     for name, mods, bindings in tabs:
         layers[name] = skhd_layer(base_keys, mods, bindings)
-        tips = {
-            pos: f"{skhd.chord_name(mods)}{legend(key)} : {commands[(mods, legend(key))]}"
-            for pos, key in enumerate(base_keys) if legend(key) in bindings
-        }
+        tips = {pos: tip(mods, legend(key)) for pos, key in enumerate(base_keys) if legend(key) in bindings}
         attrs[name] = (
             f' data-chord="{" ".join(m for m in HOLD_NAMES if m in mods)}"'
             f' data-tips="{html.escape(json.dumps(tips))}"'
         )
-        notes[name] = [f"{skhd.chord_name(mods)}{k}: {v}".replace("\n", " ") for k, v in bindings.items() if k not in on_base]
+        notes[name] = [f"{slack.chord(mods, k)}: {v}".replace("\n", " ") for k, v in bindings.items() if k not in on_base]
     if tabs and others:
         notes[tabs[-1][0]].append("Also " + " · ".join(others))
     return notes
+
+
+def skhd_commands():
+    if not os.path.exists(SKHDRC):
+        print(f"no skhd config at {SKHDRC}, skipping skhd layers", file=sys.stderr)
+        return None, {}
+    with open(SKHDRC) as f:
+        text = f.read()
+    return text, {(mods, key): command for mods, key, command in skhd.parse(text)}
+
+
+def add_skhd_layers(layers, base, attrs, text, commands):
+    if text is None:
+        return {}
+    base_keys = layers[base]
+    attrs[base] = f' data-hold="{hold_positions(base_keys)}"'
+    tabs, others = skhd.layers(text)
+    tip = lambda mods, key: f"{skhd.chord_name(mods)}{key} : {commands[(mods, key)]}"
+    return add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip)
+
+
+def add_slack_layers(layers, base, attrs, commands):
+    base_keys = layers[base]
+    tabs, others = slack.layers({legend(k) for k in base_keys})
+    described = slack.descriptions()
+
+    def tip(mods, key):
+        shadowed = " · skhd takes it" if (mods, key) in commands else ""
+        return f"{described[(mods, key)]} · {slack.chord(mods, key)}{shadowed}"
+
+    return add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip)
 
 
 def activator(layers, pos, name):
@@ -470,7 +490,9 @@ def main(out_path):
         combo["k"] = clean(combo["k"])
     attrs = {}
     describe_layers(parsed["layers"], attrs)
-    notes = add_skhd_layers(parsed["layers"], base, attrs)
+    text, commands = skhd_commands()
+    notes = add_skhd_layers(parsed["layers"], base, attrs, text, commands)
+    notes |= add_slack_layers(parsed["layers"], base, attrs, commands)
     page = render(parsed, variants[1:], cycles, notes, attrs)
     unmapped = sorted(set(re.findall(r">(&amp;[a-z][^<]*)<", page)))
     if unmapped:
