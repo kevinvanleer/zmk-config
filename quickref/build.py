@@ -11,6 +11,7 @@ import yaml
 
 import skhd
 import slack
+import vim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYMAP_CLI = os.environ.get("KEYMAP_CLI") or shutil.which("keymap") or "keymap"
@@ -331,6 +332,7 @@ def render(parsed, alternates, cycles, notes, attrs):
 
 
 SKHDRC = os.environ.get("SKHDRC") or os.path.expanduser("~/.skhdrc")
+NVIM_CONFIG = os.environ.get("NVIM_CONFIG") or os.path.expanduser("~/.config/nvim")
 DESCRIBED_LAYERS = {
     "cmux": {
         **{f"⌘⌥{n}": (f"Surface\n{n}", f"Select surface {n}") for n in range(1, 10)},
@@ -411,7 +413,7 @@ def add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip):
     notes = {}
     for name, mods, bindings in tabs:
         layers[name] = skhd_layer(base_keys, mods, bindings)
-        tips = {pos: tip(mods, legend(key)) for pos, key in enumerate(base_keys) if legend(key) in bindings}
+        tips = {pos: tip(name, mods, legend(key)) for pos, key in enumerate(base_keys) if legend(key) in bindings}
         attrs[name] = (
             f' data-chord="{" ".join(m for m in HOLD_NAMES if m in mods)}"'
             f' data-tips="{html.escape(json.dumps(tips))}"'
@@ -437,7 +439,7 @@ def add_skhd_layers(layers, base, attrs, text, commands):
     base_keys = layers[base]
     attrs[base] = f' data-hold="{hold_positions(base_keys)}"'
     tabs, others = skhd.layers(text)
-    tip = lambda mods, key: f"{skhd.chord_name(mods)}{key} : {commands[(mods, key)]}"
+    tip = lambda name, mods, key: f"{skhd.chord_name(mods)}{key} : {commands[(mods, key)]}"
     return add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip)
 
 
@@ -446,10 +448,24 @@ def add_slack_layers(layers, base, attrs, commands):
     tabs, others = slack.layers({legend(k) for k in base_keys})
     described = slack.descriptions()
 
-    def tip(mods, key):
+    def tip(name, mods, key):
         shadowed = " · skhd takes it" if (mods, key) in commands else ""
         return f"{described[(mods, key)]} · {slack.chord(mods, key)}{shadowed}"
 
+    return add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip)
+
+
+def add_vim_layers(layers, base, attrs):
+    files = [f for f in vim.config_files(NVIM_CONFIG) if os.path.exists(f)]
+    if not files:
+        print(f"no nvim config at {NVIM_CONFIG}, skipping vim layers", file=sys.stderr)
+        return {}
+    text = "\n".join(open(f).read() for f in files)
+    base_keys = layers[base]
+    tabs, others, tips = vim.layers(text, {legend(k) for k in base_keys})
+    prefixes = {name: prefix for name, prefix, _ in tabs}
+    tabs = [(name, frozenset(), keys) for name, _, keys in tabs]
+    tip = lambda name, mods, key: tips[(prefixes[name], key)]
     return add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip)
 
 
@@ -493,6 +509,7 @@ def main(out_path):
     text, commands = skhd_commands()
     notes = add_skhd_layers(parsed["layers"], base, attrs, text, commands)
     notes |= add_slack_layers(parsed["layers"], base, attrs, commands)
+    notes |= add_vim_layers(parsed["layers"], base, attrs)
     page = render(parsed, variants[1:], cycles, notes, attrs)
     unmapped = sorted(set(re.findall(r">(&amp;[a-z][^<]*)<", page)))
     if unmapped:
