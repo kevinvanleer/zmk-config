@@ -35,15 +35,15 @@ LABELS = {
     "[ev": ("Edit vimrc", "Edit init.lua"),
     "[ep": ("Edit in project", "Edit a file from the project root"),
     "[rg": ("Rg", "Rg search from the project root"),
-    "[lc": ("Toggle", "Toggle Claude Code"),
-    "[lf": ("Focus", "Focus Claude Code"),
-    "[lr": ("Resume", "Resume a Claude Code session"),
-    "[lC": ("Continue", "Continue the last Claude Code session"),
-    "[lm": ("Model", "Select the Claude model"),
-    "[lb": ("Add\nbuffer", "Add the current buffer to Claude"),
-    "[ls": ("Send", "Send the selection to Claude"),
-    "[aa": ("Accept diff", "Accept Claude's diff"),
-    "[ad": ("Deny diff", "Deny Claude's diff"),
+    "[cc": ("Toggle", "Toggle Claude Code"),
+    "[cf": ("Focus", "Focus Claude Code"),
+    "[cr": ("Resume", "Resume a Claude Code session"),
+    "[cC": ("Continue", "Continue the last Claude Code session"),
+    "[cm": ("Model", "Select the Claude model"),
+    "[cb": ("Add\nbuffer", "Add the current buffer to Claude"),
+    "[cs": ("Send", "Send the selection to Claude"),
+    "[ca": ("Accept\ndiff", "Accept Claude's diff"),
+    "[cd": ("Deny\ndiff", "Deny Claude's diff"),
 }
 
 SET = re.compile(r"""keymap\.set\(\s*(\{[^}]*\}|'[^']*'|"[^"]*")\s*,\s*(['"])(.+?)\2\s*,""")
@@ -128,16 +128,16 @@ if __name__ == "__main__":
         "vim.keymap.set('i', 'jk', '<Esc>', {noremap = true})\n"
         "vim.keymap.set('n', '<F2>', ':tabp<CR>')\n"
         '  { "<leader>l", nil, desc = "AI/Claude Code" },\n'
-        '  { "<leader>ls", "<cmd>ClaudeCodeSend<cr>", mode = "v", desc = "Send to Claude" },\n'
+        '  { "<leader>cs", "<cmd>ClaudeCodeSend<cr>", mode = "v", desc = "Send to Claude" },\n'
         '  { "kevinhwang91/nvim-ufo", dependencies = { "x" } },\n'
     )
     assert parse(sample) == [
         ({"n", "v", "o"}, "j", ""), ({"n"}, "[f", ""), ({"n"}, "[b", ""),
         ({"n"}, "[/", "Live grep with args"), ({"i"}, "jk", ""), ({"n"}, "<F2>", ""),
-        ({"v"}, "[ls", "Send to Claude"),
+        ({"v"}, "[cs", "Send to Claude"),
     ], parse(sample)
     tabs, others, tips = layers(sample, {"J", "F", "B", "/", "S"})
     assert [(name, keys) for name, _, keys in tabs] == [("Vim [", {"F": "Files", "B": "Buffers", "/": "Live\ngrep"})], tabs
-    assert others == ["jk: Esc", "<F2>: Prev tab", "j: ←", "[ls: Send"], others
-    assert tips[("[l", "S")] == "Send the selection to Claude · [ls (visual)"
+    assert others == ["jk: Esc", "<F2>: Prev tab", "j: ←", "[cs: Send"], others
+    assert tips[("[c", "S")] == "Send the selection to Claude · [cs (visual)"
     print("ok")
