@@ -50,6 +50,7 @@ SET = re.compile(r"""keymap\.set\(\s*(\{[^}]*\}|'[^']*'|"[^"]*")\s*,\s*(['"])(.+
 LAZY = re.compile(r"""^\s*\{\s*(['"])(<[^'"]+|[^'"/]{1,4})\1\s*,\s*(['"])(.*?)\3\s*,([^{}]*)\}""", re.M)
 DESC = re.compile(r"""desc\s*=\s*(['"])(.*?)\1""")
 MIN_TAB_BINDINGS = 3
+FKEYS = "<F>"
 
 
 def call_end(text, start):
@@ -97,10 +98,15 @@ def describe(lhs, desc):
     return (desc or lhs)[:10], desc or lhs
 
 
-def layers(text, on_base):
+def layers(text, on_base, on_function=frozenset()):
     grouped, others, tips = {}, [], {}
     for modes, lhs, desc in parse(text):
         label, description = describe(lhs, desc)
+        fkey = re.fullmatch(r"<(F\d+)>", lhs)
+        if fkey and modes & {"n", "v", "o"} and fkey[1] in on_function:
+            grouped.setdefault(FKEYS, {})[fkey[1]] = label
+            tips[(FKEYS, fkey[1])] = f"{description} · {lhs}"
+            continue
         *prefix, key = tokens(lhs)
         legend = key.upper()
         drawable = modes & {"n", "v", "o"} and not key.isupper() and legend in on_base and all(len(t) == 1 for t in prefix)
@@ -113,7 +119,11 @@ def layers(text, on_base):
     tabs = []
     for prefix in sorted(grouped, key=lambda p: (len(p), p)):
         if len(grouped[prefix]) >= MIN_TAB_BINDINGS:
-            tabs.append((f"Vim {prefix}".strip(), prefix, grouped[prefix]))
+            fkeys = prefix == FKEYS
+            name = "Vim F-keys" if fkeys else f"Vim {prefix}".strip()
+            tabs.append((name, prefix, grouped[prefix], "Function" if fkeys else None))
+        elif prefix == FKEYS:
+            others += [f"<{k}>: {v}".replace("\n", " ") for k, v in grouped[prefix].items()]
         else:
             others += [f"{prefix}{k.lower()}: {v}".replace("\n", " ") for k, v in grouped[prefix].items()]
     return tabs, list(dict.fromkeys(others)), tips
@@ -127,6 +137,8 @@ if __name__ == "__main__":
         "keymap.set('n', '<leader>/', function()\n  x()\nend, { desc = 'Live grep with args' })\n"
         "vim.keymap.set('i', 'jk', '<Esc>', {noremap = true})\n"
         "vim.keymap.set('n', '<F2>', ':tabp<CR>')\n"
+        "vim.keymap.set('n', '<F3>', ':tabn<CR>')\n"
+        "vim.keymap.set('n', '<F7>', ':UndotreeToggle<CR>')\n"
         '  { "<leader>l", nil, desc = "AI/Claude Code" },\n'
         '  { "<leader>cs", "<cmd>ClaudeCodeSend<cr>", mode = "v", desc = "Send to Claude" },\n'
         '  { "kevinhwang91/nvim-ufo", dependencies = { "x" } },\n'
@@ -134,10 +146,15 @@ if __name__ == "__main__":
     assert parse(sample) == [
         ({"n", "v", "o"}, "j", ""), ({"n"}, "[f", ""), ({"n"}, "[b", ""),
         ({"n"}, "[/", "Live grep with args"), ({"i"}, "jk", ""), ({"n"}, "<F2>", ""),
+        ({"n"}, "<F3>", ""), ({"n"}, "<F7>", ""),
         ({"v"}, "[cs", "Send to Claude"),
     ], parse(sample)
-    tabs, others, tips = layers(sample, {"J", "F", "B", "/", "S"})
-    assert [(name, keys) for name, _, keys in tabs] == [("Vim [", {"F": "Files", "B": "Buffers", "/": "Live\ngrep"})], tabs
-    assert others == ["jk: Esc", "<F2>: Prev tab", "j: ←", "[cs: Send"], others
+    tabs, others, tips = layers(sample, {"J", "F", "B", "/", "S"}, {"F2", "F3", "F7"})
+    assert [(name, keys, layer) for name, _, keys, layer in tabs] == [
+        ("Vim [", {"F": "Files", "B": "Buffers", "/": "Live\ngrep"}, None),
+        ("Vim F-keys", {"F2": "Prev tab", "F3": "Next tab", "F7": "Undo tree"}, "Function"),
+    ], tabs
+    assert others == ["jk: Esc", "j: ←", "[cs: Send"], others
+    assert tips[(FKEYS, "F7")] == "Toggle the undo tree · <F7>"
     assert tips[("[c", "S")] == "Send the selection to Claude · [cs (visual)"
     print("ok")

@@ -342,6 +342,7 @@ def render(parsed, alternates, cycles, notes, attrs):
 
 SKHDRC = os.environ.get("SKHDRC") or os.path.expanduser("~/.skhdrc")
 NVIM_CONFIG = os.environ.get("NVIM_CONFIG") or os.path.expanduser("~/.config/nvim")
+FUNCTION_LAYER = "Function"
 DESCRIBED_LAYERS = {
     "cmux": {
         **{f"⌘⌥{n}": (f"Surface\n{n}", f"Select surface {n}") for n in range(1, 10)},
@@ -470,12 +471,17 @@ def add_vim_layers(layers, base, attrs):
         print(f"no nvim config at {NVIM_CONFIG}, skipping vim layers", file=sys.stderr)
         return {}
     text = "\n".join(open(f).read() for f in files)
-    base_keys = layers[base]
-    tabs, others, tips = vim.layers(text, {legend(k) for k in base_keys})
-    prefixes = {name: prefix for name, prefix, _ in tabs}
-    tabs = [(name, frozenset(), keys) for name, _, keys in tabs]
+    function_keys = layers.get(FUNCTION_LAYER, [])
+    tabs, others, tips = vim.layers(
+        text, {legend(k) for k in layers[base]}, {legend(k) for k in function_keys}
+    )
+    prefixes = {name: prefix for name, prefix, _, _ in tabs}
     tip = lambda name, mods, key: tips[(prefixes[name], key)]
-    return add_shortcut_tabs(layers, base_keys, attrs, tabs, others, tip)
+    notes = {}
+    for drawn_on, keys_of, extra in ((None, layers[base], others), (FUNCTION_LAYER, function_keys, [])):
+        group = [(name, frozenset(), keys) for name, _, keys, layer in tabs if layer == drawn_on]
+        notes |= add_shortcut_tabs(layers, keys_of, attrs, group, extra, tip)
+    return notes
 
 
 def activator(layers, pos, name):
