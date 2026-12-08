@@ -24,6 +24,7 @@ THUMBS = {
 
 HIDDEN_LAYERS = {"Enthium", "Engrammer", "Engram", "Dvorak", "ColemakDH", "Canary"}
 PINNED_LAYERS = {"QWERTY", "Cursor", "Number", "Function", "Symbol", "Magic", "CAD", "cmux"}
+EMBEDS = {"Vim cheat sheet": "https://vim.rtorr.com/"}
 
 FINGER_TAP =re.compile(r"&(?:left|right)_(?:pinky|ringy|middy|index)_tap(?= +[A-Z])")
 
@@ -320,6 +321,14 @@ def render(parsed, alternates, cycles, notes, attrs):
         links = layer_links(name, layers[name], cycles, reference_name) if name in cycles else ""
         sections.append(
             f'<section id="{slug(name)}" data-cycle="{cycle}" data-goto="{links}"{attrs.get(name, "")}{on}>{svg}</section>'
+        )
+    for name, url in EMBEDS.items():
+        extra.append(f'<a href="#{slug(name)}">{html.escape(name)}</a>')
+        sections.append(
+            f'<section id="{slug(name)}" data-cycle="" data-goto="">'
+            f'<p class="note"><a href="{url}" target="_blank" rel="noopener">Open {html.escape(url)} ↗</a></p>'
+            f'<iframe src="{url}" loading="lazy" title="{html.escape(name)}" style="flex: 1; border: 0; width: 100%; background: #fff;"></iframe>'
+            f'</section>'
         )
     sections.append(combo_list(combo_groups(combos, list(cycles), reference)))
     with open(os.path.join(HERE, "page.html")) as f:
